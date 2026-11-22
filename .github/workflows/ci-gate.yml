@@ -1,0 +1,52 @@
+# Decides whether a lab repo's tests run (Pip, 22 Nov 2026: CI is manual or nightly, to keep Actions inside its budget).
+# A manual run always runs. A scheduled run runs at 05:00 UK time, and only when the caller or a repo its tests read
+# has a commit in the last 25 hours. Callers schedule both 04:MM and 05:MM UTC; the one that is 05:00 in the UK runs.
+#
+#   gate:
+#     uses: Coen-Lab/.github/.github/workflows/ci-gate.yml@main
+#     with:
+#       repos: Coen-Lab/lib-keyring Coen-Lab/lib-gui
+#     secrets: inherit
+#   tests:
+#     needs: gate
+#     if: needs.gate.outputs.run == 'true'
+
+name: CI gate
+
+on:
+  workflow_call:
+    inputs:
+      repos:
+        description: The other repos the caller's tests read (owner/name, space separated).
+        type: string
+        default: ""
+    outputs:
+      run:
+        description: "'true' when the caller's tests should run."
+        value: ${{ jobs.gate.outputs.run }}
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ secrets.RIG_READ_ONLY_TOKEN || github.token }}
+          EVENT: ${{ github.event_name }}
+          CRON: ${{ github.event.schedule }}
+          REPOS: ${{ github.repository }} ${{ inputs.repos }}
+        run: |
+          decide() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "$2"; exit 0; }
+          if [ "$EVENT" != schedule ]; then decide true "A $EVENT run always runs."; fi
+          hour=$(echo "$CRON" | awk '{print $2}')
+          if [ "$(TZ=Europe/London date +%Z)" = BST ]; then want=4; else want=5; fi
+          if [ "$hour" != "$want" ]; then decide false "The ${hour}:xx UTC schedule is not 05:00 in the UK today."; fi
+          since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+          for r in $REPOS; do
+            n=$(gh api "repos/$r/commits?since=$since&per_page=1" --jq length) || n=1
+            if [ "$n" -gt 0 ]; then decide true "$r has commits since $since (or could not be read)."; fi
+          done
+          decide false "No commits since $since in: $REPOS."
