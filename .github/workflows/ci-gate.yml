@@ -1,6 +1,8 @@
 # Decides whether a lab repo's tests run (Pip, 22 Nov 2026: CI is manual or nightly, to keep Actions inside its budget).
-# A manual run always runs. A scheduled run runs at 05:00 UK time, and only when the caller or a repo its tests read
-# has a commit in the last 25 hours. Callers schedule both 04:MM and 05:MM UTC; the one that is 05:00 in the UK runs.
+# A manual run always runs. A scheduled run runs only from a 05:MM UTC cron (05:MM UK in winter, 06:MM in summer), and
+# only when the caller or a repo its tests read has a commit in the last 25 hours. Callers schedule one cron, at 05:MM
+# UTC (14 Dec 2026: the second, 04:MM cron for summer time billed a skipping gate job every night). A 04:MM cron left
+# in a caller always skips.
 #
 #   gate:
 #     uses: Coen-Lab/.github/.github/workflows/ci-gate.yml@main
@@ -42,8 +44,7 @@ jobs:
           decide() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "$2"; exit 0; }
           if [ "$EVENT" != schedule ]; then decide true "A $EVENT run always runs."; fi
           hour=$(echo "$CRON" | awk '{print $2}')
-          if [ "$(TZ=Europe/London date +%Z)" = BST ]; then want=4; else want=5; fi
-          if [ "$hour" != "$want" ]; then decide false "The ${hour}:xx UTC schedule is not 05:00 in the UK today."; fi
+          if [ "$hour" != 5 ]; then decide false "Only a 05:xx UTC schedule runs; this one is ${hour}:xx."; fi
           since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           for r in $REPOS; do
             n=$(gh api "repos/$r/commits?since=$since&per_page=1" --jq length) || n=1
