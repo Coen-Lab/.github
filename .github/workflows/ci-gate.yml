@@ -44,7 +44,7 @@ jobs:
           decide() { echo "run=$1" >> "$GITHUB_OUTPUT"; echo "$2"; exit 0; }
           if [ "$EVENT" != schedule ]; then decide true "A $EVENT run always runs."; fi
           hour=$(echo "$CRON" | awk '{print $2}')
-          if [ "$hour" != 5 ]; then decide false "Only a 05:xx UTC schedule runs; this one is ${hour}:xx."; fi
+          if [ "$((10#$hour))" -ne 5 ]; then decide false "Only a 05:xx UTC schedule runs; this one is ${hour}:xx."; fi
           since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
           for r in $REPOS; do
             n=$(gh api "repos/$r/commits?since=$since&per_page=1" --jq length) || n=1
